@@ -124,7 +124,7 @@ const TODAY=fmt(new Date()),DAYS=['일','월','화','수','목','금','토'],SRV
 const COLORS=['#FBD45C','#F7B9C8','#FFFBD0','#D5E6A8','#BFDDF5','#D9CCF2','#C6EBD9','#FFD6B8'];
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
-let S={tasks:[],logs:[],sess:[],hl:{},timer:null,off:{},wr:'',push:false,todos:[],ex:[],cat:{},pay:{},logDel:[],drive:null,subj:[],items:[],notes:[]};
+let S={tasks:[],logs:[],sess:[],hl:{},timer:null,off:{},wr:'',push:false,todos:[],ex:[],cat:{},pay:{},logDel:[],drive:null,subj:[],items:[],notes:[],sb:[],ck:[]};
 try{const r=localStorage.getItem('planner-v2')||localStorage.getItem('planner-v1');if(r)Object.assign(S,JSON.parse(r))}catch(e){}
 function save(){try{localStorage.setItem('planner-v2',JSON.stringify(S))}catch(e){}}
 let tab='cal',sel=TODAY,cm=TODAY.slice(0,7),mcp=null,cals=[],gev=[],gstat={s:'load',m:''},pick=COLORS[0],tick=null;
@@ -439,8 +439,8 @@ function calView(){
   for(let d=1;d<=n;d++){
     const k=cm+'-'+pad(d);
     const evs=[...gev.filter(e=>evOn(e,k)).map(e=>({t:e.summary,c:hlOf(e.id)})),...S.tasks.filter(t=>taskOn(t,k)).map(t=>({t:t.text,c:t.color||COLORS[0]})),...S.items.filter(i=>i.date===k).map(i=>({t:'['+i.type+'] '+i.title,c:ITC[i.type]||'#eee'}))];
-    const sm=sessMin(k),exs=S.ex.filter(x=>x.date===k),exm=exs.reduce((a,x)=>a+x.min,0);
-    h+=`<button class="cell ${k===sel?'sel':''} ${k===TODAY?'today':''}" onclick="selDay('${k}')"><span class="dn">${d}</span>${evs.slice(0,3).map(e=>`<span class="chip" style="background:${e.c}">${esc(e.t||'(제목 없음)')}</span>`).join('')}${evs.length>3?`<span class="mut" style="font-size:10px">+${evs.length-3}</span>`:''}${sm?`<span class="chip" style="background:#D5E6A8">📚 ${Math.floor(sm/60)?Math.floor(sm/60)+'h ':''}${sm%60}m</span>`:''}${exs.length?`<span class="chip" style="background:#FFD6B8"><i class="exb"></i> ${exm?exm+'m':exs.length+'회'}</span>`:''}</button>`;
+    const sm=sessMin(k),exs=S.ex.filter(x=>x.date===k),exm=exs.reduce((a,x)=>a+x.min,0),sbs=S.sb.filter(b=>b.date===k);
+    h+=`<button class="cell ${k===sel?'sel':''} ${k===TODAY?'today':''}" onclick="selDay('${k}')"><span class="dn">${d}</span>${evs.slice(0,3).map(e=>`<span class="chip" style="background:${e.c}">${esc(e.t||'(제목 없음)')}</span>`).join('')}${evs.length>3?`<span class="mut" style="font-size:10px">+${evs.length-3}</span>`:''}${sm?`<span class="chip" style="background:#D5E6A8">📚 ${Math.floor(sm/60)?Math.floor(sm/60)+'h ':''}${sm%60}m</span>`:''}${exs.length?`<span class="chip" style="background:#FFD6B8"><i class="exb"></i> ${exm?exm+'m':exs.length+'회'}</span>`:''}${sbs.length?`<span class="chip" style="background:#D9CCF2">📖 ${sbs.filter(b=>b.done).length}/${sbs.length}</span>`:''}</button>`;
   }
   h+='</div>'+monthSum()+'<div class="ban"></div></div>';
   const dg=gev.filter(e=>evOn(e,sel)).sort((a,b)=>gtime(a).localeCompare(gtime(b)));
@@ -453,8 +453,9 @@ function calView(){
   h+=dt.map(t=>{const r=earn(S.cat[t.id],S.pay[t.id],t.date,t.end||t.date,t.time,t.t2);
     return `<div class="item ${t.done?'done':''}" style="background:${t.color||COLORS[0]}"><input type="checkbox" ${t.done?'checked':''} onchange="toggle('${t.id}')"><span class="t sp">${t.time?`<b>${t.time}</b> `:''}${esc(t.text)}${t.end&&t.end!==t.date?` <span class="mut">(${t.date.slice(5)}~${t.end.slice(5)})</span>`:''} ${catTag(S.cat[t.id])}${payTag(r)} <span class="tag">앱</span></span><button class="ghost" onclick="openEdit('t','${t.id}')">✎</button><button class="ghost" onclick="delT('${t.id}')">✕</button></div>${ctl(t.id,t.color,'setTC')}`}).join('');
   h+=di.map(itemRow).join('');
+  h+=sbOf(sel).map(sbRow).join('');
   h+=dx.map(x=>`<div class="item" style="background:#FFD6B8"><span class="t sp"><i class="exb"></i> <b>${esc(x.name)}</b> ${x.min?x.min+'분':''} ${esc(x.detail)}</span></div>`).join('');
-  if(!dg.length&&!dt.length&&!dx.length&&!di.length)h+='<div class="mut">이 날은 일정이 없어요.</div>';
+  if(!dg.length&&!dt.length&&!dx.length&&!di.length&&!S.sb.some(b=>b.date===sel))h+='<div class="mut">이 날은 일정이 없어요.</div>';
   h+='</div></div>';
   h+=`<div class="card"><b>일정 추가</b><input type="text" placeholder="일정 제목" value="${esc(F.t)}" style="margin:8px 0" oninput="F.t=this.value" onkeydown="if(event.key==='Enter')gCreate()">
   <div class="row"><span class="mut">날짜</span><input type="date" value="${F.d1||sel}" oninput="F.d1=this.value"><span>~</span><input type="date" value="${F.d2}" oninput="F.d2=this.value"></div>
@@ -510,7 +511,7 @@ function openEdit(kind,ref){
   }
   drawEdit();
 }
-function closeEdit(){ED=null;SM=null;IM=null;NM=null;$('#md').innerHTML=''}
+function closeEdit(){ED=null;SM=null;IM=null;NM=null;BM=null;$('#md').innerHTML=''}
 function edColor(c){ED.color=c;drawEdit()}
 function drawEdit(){
   const E=ED;if(!E){$('#md').innerHTML='';return}
@@ -554,7 +555,7 @@ async function saveEdit(){
 const ITYPES=['과제','시험','공부','팀플 회의','일정'],ITC={'과제':'#F7B9C8','시험':'#FBD45C','공부':'#D9CCF2','팀플 회의':'#FFD6B8','일정':'#BFDDF5'};
 const STS=['시작 전','진행 중','완료'],SCATS=['교양','전공필수','전공선택','기타'];
 const DN=[['월',1],['화',2],['수',3],['목',4],['금',5],['토',6],['일',0]];
-let SM=null,IM=null,NM=null;
+let SM=null,IM=null,NM=null,BM=null;
 function persist(){save();if(S.drive)driveSync(true);render()}
 const terms=()=>[...new Set(S.subj.map(s=>s.term).filter(Boolean))].sort().reverse();
 const curTerm=()=>{const t=terms();return t.includes(F.term)?F.term:(t[0]||'')};
@@ -648,9 +649,10 @@ function ttHTML(L){
 }
 function schView(){
   const sub=F.sch||'tt';
-  let h=`<div class="row" style="margin-bottom:10px">${[['tt','시간표'],['sb','과목'],['it','시험·과제'],['nt','강의 노트']].map(([k,n])=>`<button class="catchip ${sub===k?'on':''}" style="background:var(--card)" onclick="F.sch='${k}';render()">${n}</button>`).join('')}</div>`;
+  let h=`<div class="row" style="margin-bottom:10px">${[['tt','시간표'],['sb','과목'],['it','시험·과제'],['nt','강의 노트'],['ex','시험 대비']].map(([k,n])=>`<button class="catchip ${sub===k?'on':''}" style="background:var(--card)" onclick="F.sch='${k}';render()">${n}</button>`).join('')}</div>`;
   if(sub==='it')return h+itemsHTML();
   if(sub==='nt')return h+notesHTML();
+  if(sub==='ex')return h+prepHTML();
   const ts=terms(),T=curTerm(),L=S.subj.filter(x=>x.term===T);
   h+=`<div class="row" style="margin-bottom:8px">${ts.length?`<select onchange="F.term=this.value;render()">${ts.map(t=>`<option ${t===T?'selected':''}>${esc(t)}</option>`).join('')}</select>`:''}<span class="sp mut">${L.length?`${L.length}과목 · ${L.reduce((a,x)=>a+x.credit,0)}학점`:''}</span><button class="pri" onclick="openSubj()">＋ 과목 추가</button></div>`;
   if(!L.length)return h+'<div class="card mut">아직 과목이 없어요. “＋ 과목 추가”로 이번 학기 수업을 넣어 보세요. 요일과 시간을 넣으면 시간표가 자동으로 그려져요.</div>';
@@ -709,7 +711,7 @@ function todayHTML(){
   const cls=S.subj.filter(x=>x.term===T).flatMap(x=>slotsOf(x).filter(l=>l.days.includes(dow)&&l.start).map(l=>({x,l}))).sort((a,b)=>a.l.start.localeCompare(b.l.start));
   const evs=gev.filter(e=>{const i=evInfo(e);return i.ed>=TODAY&&i.sd<=TODAY});
   const rows=cls.map(({x,l})=>`<div class="item" style="background:${x.color||COLORS[4]}"><span class="t sp">🎓 <b>${l.start}~${l.end}</b> ${esc(x.name)}${l.room?` <span class="mut">${esc(l.room)}</span>`:''}</span></div>`).join('')
-   +over.map(itemRow).join('')+tod.map(itemRow).join('')
+   +over.map(itemRow).join('')+tod.map(itemRow).join('')+sbOf(TODAY).map(sbRow).join('')
    +evs.map(e=>`<div class="item" style="background:${hlOf(e.id)}"><span class="t sp"><b>${gtime(e)}</b> ${esc(e.summary||'(제목 없음)')}</span></div>`).join('');
   return `<div class="card peekc"><b>Today</b> <span class="mut">오늘 해야 할 일${over.length?` · <span class="bad">밀린 ${over.length}개</span>`:''}</span><div style="margin-top:8px">${rows||'<div class="mut">비어 있어요 🎉</div>'}</div></div>`;
 }
@@ -724,6 +726,57 @@ function weeklyHTML(){
 function examHTML(){
   const ex=S.items.filter(i=>i.type==='시험'&&i.status!=='완료'&&i.date>=TODAY).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,5);
   return `<div class="card"><div class="row"><b>다가오는 시험</b><span class="sp"></span><button class="ghost" onclick="openItem('','시험')">＋</button></div>${ex.map(i=>{const sn=subjName(i.subj);return `<div class="exm" style="border-left:6px solid ${ITC['시험']}" onclick="openItem('${i.id}')"><b>${esc(i.title)}</b> <span class="tag" style="background:var(--bd)">${ddTxt(dday(i.date))}</span><div class="mut" style="font-size:12px">${i.date}${i.time?' '+esc(i.time):''}${sn?' · '+esc(sn):''}${i.memo?' · '+esc(i.memo):''}</div></div>`}).join('')||'<div class="mut" style="margin-top:6px">예정된 시험이 없어요. ＋로 추가해 보세요.</div>'}</div>`;
+}
+const SX=[["urine", "요화학", "2026-12-04", "12/3", 40], ["histo", "조직검사학", "2026-12-07", "12/6", 15], ["nano", "나노바이오체외진단학", "2026-12-07", "12/6", 10], ["physio", "임상생리학", "2026-12-08", "12/7", 15], ["immuno", "면역학", "2026-12-08", "12/7", 10], ["transf", "수혈학", "2026-12-09", "12/8", 10]],SB=[["2026-11-29", "10:30", "12:30", "", "urine", "요침사 제작, 현미경, 염색법"], ["2026-11-29", "13:30", "15:30", "", "urine", "RBC·WBC·상피세포·원주 감별"], ["2026-11-29", "15:45", "17:45", "", "histo", "기말 범위 파악 및 주요 염색법 정리"], ["2026-11-29", "19:00", "20:30", "", "physio", "기말 범위 1차 학습"], ["2026-11-29", "20:45", "21:15", "", "urine", "오늘 학습 내용 백지복습"], ["2026-11-30", "16:00", "17:30", "", "histo", "염색 원리·시약·결과 연결 암기"], ["2026-11-30", "20:30", "22:00", "", "urine", "정상·비정상 결정 감별"], ["2026-11-30", "22:00", "23:00", "", "nano", "기말 핵심 개념 1차 정리"], ["2026-12-01", "17:30", "19:00", "", "urine", "정액검사·뇌척수액·기타 체액"], ["2026-12-01", "19:45", "20:45", "", "physio", "검사 원리 및 정상·이상 소견"], ["2026-12-01", "20:45", "21:45", "", "immuno", "기말 핵심 기전 및 개념 구분"], ["2026-12-01", "21:45", "22:15", "", "transf", "ABO 아형·Weak D 복습"], ["2026-12-01", "22:15", "23:15", "", "urine", "요침사 정량 환산 및 계산 문제"], ["2026-12-02", "08:00", "09:00", "", "urine", "세포·원주·결정 사진 감별"], ["2026-12-02", "14:00", "16:00", "", "urine", "복수정답형 예상문제 풀이"], ["2026-12-02", "16:15", "17:45", "", "transf", "항체선별·동정검사·교차시험"], ["2026-12-02", "18:45", "20:15", "", "nano", "주요 원리 및 비교 개념 학습"], ["2026-12-02", "20:30", "21:30", "", "histo", "염색법 빈칸 테스트"], ["2026-12-02", "21:45", "22:15", "", "urine", "오답 재시험"], ["2026-12-03", "09:00", "11:00", "", "urine", "전 범위 모의시험"], ["2026-12-03", "11:15", "12:15", "", "urine", "오답 및 헷갈리는 선지 분석"], ["2026-12-03", "13:15", "14:45", "", "urine", "사진·계산·정상수치 최종 암기"], ["2026-12-03", "15:00", "16:30", "", "physio", "전 범위 주요 개념 정리"], ["2026-12-03", "16:45", "17:45", "", "immuno", "기전 설명 및 서술형 연습"], ["2026-12-03", "18:45", "19:45", "", "transf", "DAT·IAT·한랭항체 감별"], ["2026-12-03", "20:00", "21:00", "", "urine", "틀린 문제만 최종 확인"], ["2026-12-04", "", "", "시험 전 1시간", "urine", "최종 오답·사진·수치 확인"], ["2026-12-04", "14:00", "16:00", "", "histo", "전 범위 1회독 마무리"], ["2026-12-04", "16:15", "17:45", "", "nano", "핵심 개념 전체 복습"], ["2026-12-04", "19:00", "19:30", "", "transf", "혈액제제·출고·보관관리"], ["2026-12-04", "19:30", "20:00", "", "histo", "백지복습"], ["2026-12-05", "09:00", "11:00", "", "histo", "염색 대상·시약·결과 암기"], ["2026-12-05", "11:15", "12:15", "", "nano", "검사 원리·핵심 용어 암기"], ["2026-12-05", "13:15", "15:15", "", "nano", "예상문제·계산·주관식"], ["2026-12-05", "15:30", "17:00", "", "physio", "검사별 정상·이상 결과 감별"], ["2026-12-05", "18:00", "19:30", "", "immuno", "면역반응 기전·서술형 연습"], ["2026-12-05", "19:45", "20:45", "", "transf", "검사 결과 판독 문제"], ["2026-12-06", "09:00", "11:00", "", "histo", "실전 문제풀이 및 오답"], ["2026-12-06", "11:15", "12:45", "", "nano", "실전 문제풀이 및 오답"], ["2026-12-06", "13:45", "15:15", "", "histo", "암기 취약 항목 최종 정리"], ["2026-12-06", "15:30", "17:00", "", "nano", "핵심 개념 백지복습"], ["2026-12-06", "18:00", "19:00", "", "physio", "중요 수치·판독 연습"], ["2026-12-06", "19:15", "20:15", "", "immuno", "헷갈리는 개념 비교"], ["2026-12-06", "20:30", "21:00", "", "transf", "검사 원리 인출"], ["2026-12-06", "21:00", "21:30", "", "histo", "[조직·나노] 최종 오답 확인"], ["2026-12-07", "", "", "각 시험 직전", "histo", "[조직·나노] 오답 및 암기표만 확인"], ["2026-12-07", "16:00", "17:30", "", "physio", "전 범위 문제풀이"], ["2026-12-07", "20:00", "21:30", "", "immuno", "전 범위 문제풀이"], ["2026-12-07", "21:30", "22:30", "", "physio", "틀린 문제·정상수치 정리"], ["2026-12-07", "22:30", "23:30", "", "immuno", "서술형·최종 오답 정리"], ["2026-12-08", "", "", "각 시험 직전", "physio", "[임상생리·면역] 최종 암기표 확인"], ["2026-12-08", "17:30", "19:00", "", "transf", "ABO 아형·역가·Weak D"], ["2026-12-08", "19:45", "21:15", "", "transf", "항체선별·동정·교차시험"], ["2026-12-08", "21:30", "22:30", "", "transf", "DAT·한랭항체·혈액관리"], ["2026-12-08", "22:30", "23:00", "", "transf", "최종 오답 확인"], ["2026-12-09", "08:00", "09:00", "", "transf", "검사별 원리·시약·결과 판독"], ["2026-12-09", "", "", "시험 전 여유시간", "transf", "틀렸던 선지 및 암기표 복습"]],CKS=[["rules", "최소 7시간 수면 확보하기"], ["rules", "강의자료를 예쁘게 재정리하는 데 시간 쓰지 않기"], ["rules", "한 문제에 10분 이상 매달리지 않기"], ["rules", "하루 공부시간의 최소 30%는 문제풀이에 사용하기"], ["rules", "공부한 내용은 반드시 자료를 덮고 확인하기"], ["rules", "확신 없이 맞힌 문제도 오답 처리하기"], ["rules", "시험이 끝난 과목은 다음 시험이 끝날 때까지 복기하지 않기"], ["rules", "밀린 공부 때문에 밤샘하지 않기"], ["urine", "요침사 검체 준비 및 보존에 따른 변화"], ["urine", "요침사 염색법 및 현미경 종류"], ["urine", "RBC·WBC·상피세포 형태 감별"], ["urine", "원주 종류와 관련 질환"], ["urine", "산성뇨·알칼리성뇨 결정 감별"], ["urine", "정상·비정상 결정 및 용해성"], ["urine", "요침사 정량 환산 계산(p.118)"], ["urine", "정액검사 정상수치 및 계산"], ["urine", "뇌척수액 검사 및 수막염 감별"], ["urine", "활액·장액·양수 검사"], ["urine", "요화학 자동화 장비"], ["urine", "복수정답형 및 국시 문제풀이"], ["urine", "오답 2회 이상 재시험"], ["histo", "기말 범위 전체 1회독"], ["histo", "염색 대상 물질과 염색법 연결"], ["histo", "염색 시약의 종류 및 역할"], ["histo", "염색 반응 원리"], ["histo", "염색 후 조직별 발색 결과"], ["histo", "염색 순서 및 주의사항"], ["histo", "실습 염색법 복습(H&E·PAS·MT 등, 시험범위 해당 시)"], ["histo", "조직 및 염색 사진 감별"], ["histo", "유사한 염색법 비교"], ["histo", "예상문제 및 오답 재시험"], ["nano", "기말 범위 전체 1회독"], ["nano", "주차별 핵심 용어 정리"], ["nano", "각 분석법의 측정 및 검출 원리"], ["nano", "검출 신호의 생성 과정"], ["nano", "분석 기술 간 장단점 비교"], ["nano", "정량·정성 분석의 구분"], ["nano", "공식 및 계산 유형 정리"], ["nano", "핵심 개념 주관식 연습"], ["nano", "예상문제 및 오답 재시험"], ["physio", "기말 범위 전체 1회독"], ["physio", "검사별 목적 및 생리학적 원리"], ["physio", "검사 방법과 검사 조건"], ["physio", "검사별 정상수치 정리"], ["physio", "검사 결과에 영향을 주는 인자"], ["physio", "정상·비정상 파형 및 결과 감별"], ["physio", "관련 질환과 검사 결과 연결"], ["physio", "계산 및 실기 유형 연습"], ["physio", "예상문제 및 오답 재시험"], ["immuno", "기말 범위 전체 1회독"], ["immuno", "면역세포별 기능 및 상호작용"], ["immuno", "CD marker·수용체·cytokine 정리"], ["immuno", "각 면역반응의 발생 순서"], ["immuno", "활성화 및 억제 기전 비교"], ["immuno", "관련 질환의 면역학적 발생 기전"], ["immuno", "유사 개념 비교표 작성"], ["immuno", "원인→기전→결과 형태의 서술형 연습"], ["immuno", "예상문제 및 오답 재시험"], ["transf", "ABO 혈구형·혈청형 및 아형"], ["transf", "동종응집소 역가 검사"], ["transf", "RhD·Weak D 검사"], ["transf", "비예기항체 선별검사"], ["transf", "비예기항체 동정검사"], ["transf", "항체동정 패널 판독"], ["transf", "교차시험 및 단계별 결과 판정"], ["transf", "DAT와 IAT 비교"], ["transf", "IgG 감작혈구를 이용한 검사 유효성 판정"], ["transf", "한랭항체·한랭응집소병"], ["transf", "혈액제제 종류 및 적응증"], ["transf", "혈액제제 보관온도·유효기간·출고관리"], ["transf", "예상문제 및 오답 재시험"]];
+/* 시험 대비: 공부 블록 · 과목별 체크리스트 */
+const SXW={urine:40,histo:15,nano:10,physio:15,immuno:10,transf:10};
+function seedExam(){
+  let ch=false;const gone=id=>(S.logDel||[]).includes(id);
+  SX.forEach(([k,name,date])=>{const id='seed-ex-'+k;if(!S.items.some(x=>x.id===id)&&!gone(id)){S.items.push({id,type:'시험',title:name+' 기말고사',date,time:'',subj:'seed-'+k,status:'시작 전',memo:'',u:1});ch=true}});
+  SB.forEach((r,i)=>{const id='sb-'+i;if(!S.sb.some(x=>x.id===id)&&!gone(id)){S.sb.push({id,date:r[0],start:r[1],end:r[2],label:r[3],subj:'seed-'+r[4],goal:r[5],done:false,u:1});ch=true}});
+  CKS.forEach((r,i)=>{const id='ck-'+i;if(!S.ck.some(x=>x.id===id)&&!gone(id)){S.ck.push({id,subj:r[0]==='rules'?'rules':'seed-'+r[0],text:r[1],done:false,u:1});ch=true}});
+  if(ch)save();
+}
+const sbOf=d=>S.sb.filter(b=>b.date===d).sort((a,b)=>(a.start||'99').localeCompare(b.start||'99'));
+const wdOf=d=>DAYS[parse(d).getDay()];
+function sbRow(b){
+  const x=S.subj.find(y=>y.id===b.subj),tm=b.start?b.start+'~'+b.end:(b.label||'');
+  return `<div class="item ${b.done?'done':''}" style="background:${x?x.color:'#E9E3CF'}"><input type="checkbox" ${b.done?'checked':''} onchange="togSb('${b.id}')"><span class="t sp">📖 <b>${esc(tm)}</b> ${esc(x?x.name:'')} <span class="mut" style="font-size:12px;display:block">${esc(b.goal)}</span></span><button class="ghost" onclick="openSb('${b.id}')">✎</button></div>`;
+}
+function togSb(id){const b=S.sb.find(x=>x.id===id);if(!b)return;b.done=!b.done;b.u=Date.now();persist()}
+function togCk(id){const c=S.ck.find(x=>x.id===id);if(!c)return;c.done=!c.done;c.u=Date.now();persist()}
+function openSb(id){const x=id?S.sb.find(y=>y.id===id):null;BM=x?{...x}:{id:'',date:TODAY,start:'',end:'',label:'',subj:'',goal:'',done:false};drawSb()}
+function drawSb(){
+  const x=BM;if(!x){$('#md').innerHTML='';return}
+  $('#md').innerHTML=`<div class="md" onclick="if(event.target===this)closeEdit()"><div class="box"><b>${x.id?'공부 블록 수정':'공부 블록 추가'}</b>
+  <input type="date" value="${x.date}" oninput="BM.date=this.value" style="margin:8px 0">
+  <div class="row"><input type="time" value="${x.start}" oninput="BM.start=this.value"><span>~</span><input type="time" value="${x.end}" oninput="BM.end=this.value"></div>
+  <select onchange="BM.subj=this.value" style="margin-top:8px;width:100%"><option value="">과목 선택</option>${S.subj.map(y=>`<option value="${y.id}" ${x.subj===y.id?'selected':''}>${esc(y.name)}</option>`).join('')}</select>
+  <input type="text" placeholder="학습 목표" value="${esc(x.goal)}" oninput="BM.goal=this.value" style="margin-top:8px">
+  ${x.err?`<div class="bad" style="margin-top:8px;font-size:13px">${esc(x.err)}</div>`:''}
+  <div class="row" style="margin-top:14px"><button class="pri" onclick="saveSb()">저장</button><button onclick="closeEdit()">취소</button>${x.id?`<button class="ghost" onclick="delSb('${x.id}')">삭제</button>`:''}</div></div></div>`;
+}
+function saveSb(){
+  const x=BM;if(!x.date||!x.goal.trim()){x.err='날짜와 학습 목표를 입력해 주세요.';drawSb();return}
+  const o={id:x.id||uid(),date:x.date,start:x.start,end:x.end,label:x.start?'':(x.label||''),subj:x.subj,goal:x.goal.trim(),done:!!x.done,u:Date.now()};
+  const i=S.sb.findIndex(y=>y.id===o.id);i<0?S.sb.push(o):S.sb[i]=o;closeEdit();persist();
+}
+function delSb(id){S.sb=S.sb.filter(x=>x.id!==id);S.logDel=[...(S.logDel||[]),id];closeEdit();persist()}
+function prepHTML(){
+  const tot=S.sb.length,dn=S.sb.filter(b=>b.done).length;
+  let h=`<div class="card"><div class="row"><b>2026-2학기 기말고사 대비</b><span class="sp"></span><button class="pri" onclick="openSb()">＋ 공부 블록</button></div><div class="mut" style="font-size:12px">11/29~12/9 · 목표: 전 과목 B학점 이상 · 최소 7시간 수면</div>${barH(tot?Math.round(dn/tot*100):0)}<span class="mut" style="font-size:12px">공부 블록 ${dn}/${tot} 완료</span></div>`;
+  h+=SX.map(([k,name,date,until])=>{
+    const id='seed-'+k,x=S.subj.find(y=>y.id===id),ex=S.items.find(i=>i.id==='seed-ex-'+k),d=ex?ex.date:date;
+    const bl=S.sb.filter(b=>b.subj===id),bd=bl.filter(b=>b.done).length,cl=S.ck.filter(c=>c.subj===id),cd=cl.filter(c=>c.done).length;
+    return `<div class="card" style="border-left:7px solid ${x?x.color:'#ccc'}"><div class="row"><b>${esc(name)}</b><span class="tag" style="background:var(--bd)">${ex&&ex.status==='완료'?'시험 끝':ddTxt(dday(d))}</span><span class="mut sp" style="font-size:12px">${d.slice(5)} (${wdOf(d)}) · 비중 ${SXW[k]}%</span></div>
+    <div class="mut" style="font-size:12px;margin-top:6px">공부 블록 ${bd}/${bl.length}</div>${barH(bl.length?Math.round(bd/bl.length*100):0)}
+    <div class="mut" style="font-size:12px">체크리스트 ${cd}/${cl.length} · ${until}까지</div>${barH(cl.length?Math.round(cd/cl.length*100):0)}
+    <details><summary style="cursor:pointer;color:var(--mut);font-size:13px">필수 공부 체크리스트 펼치기</summary>${cl.map(c=>`<label class="row" style="padding:5px 0;flex-wrap:nowrap;align-items:flex-start;${c.done?'opacity:.5;text-decoration:line-through':''}"><input type="checkbox" ${c.done?'checked':''} onchange="togCk('${c.id}')" style="margin-top:3px"><span>${esc(c.text)}</span></label>`).join('')}</details></div>`}).join('');
+  const dates=[...new Set(S.sb.map(b=>b.date))].sort();
+  h+=`<div class="card"><b>날짜별 공부 시간표</b>${dates.map(d=>{const l=sbOf(d),n=l.filter(b=>b.done).length;return `<details ${d===TODAY?'open':''} style="margin-top:8px"><summary style="cursor:pointer"><b>${d.slice(5)} (${wdOf(d)})</b> <span class="mut" style="font-size:12px">${n}/${l.length}${d===TODAY?' · 오늘':''}</span></summary><div style="margin-top:6px">${l.map(sbRow).join('')}</div></details>`}).join('')}</div>`;
+  const rl=S.ck.filter(c=>c.subj==='rules');
+  h+=`<div class="card"><details><summary style="cursor:pointer"><b>시험 기간 규칙</b> <span class="mut" style="font-size:12px">${rl.filter(c=>c.done).length}/${rl.length}</span></summary>${rl.map(c=>`<label class="row" style="padding:5px 0;flex-wrap:nowrap;align-items:flex-start;${c.done?'opacity:.5;text-decoration:line-through':''}"><input type="checkbox" ${c.done?'checked':''} onchange="togCk('${c.id}')" style="margin-top:3px"><span>${esc(c.text)}</span></label>`).join('')}</details></div>`;
+  return h;
 }
 function togCal(id){S.off[id]=!S.off[id];save();syncG()}
 function mv(n){const[y,m]=cm.split('-').map(Number);const d=new Date(y,m-1+n,1);cm=d.getFullYear()+'-'+pad(d.getMonth()+1);sel=cm+'-01';restoreCache();render();syncG()}
@@ -769,7 +822,7 @@ async function doSync(push){
     let rem={logs:[],del:[]},created=false;
     if(D.jsonId){const r=await dfetch(a,'https://www.googleapis.com/drive/v3/files/'+D.jsonId+'?alt=media',{raw:true});try{rem=JSON.parse(await r.text())}catch(e){}}
     else created=true;
-    const COLS=['logs','subj','items','notes','ex','sess'];
+    const COLS=['logs','subj','items','notes','sb','ck','ex','sess'];
     const del=[...new Set([...(S.logDel||[]),...(rem.del||[])])];
     const merged={del};
     COLS.forEach(c=>{const m={};[...(rem[c]||[]),...(S[c]||[])].forEach(x=>{if(del.includes(x.id))return;if(!m[x.id]||(x.u||0)>=(m[x.id].u||0))m[x.id]=x});merged[c]=Object.values(m)});
@@ -851,7 +904,7 @@ const SEED=[
  {id:'seed-nano',name:'나노바이오체외진단학',color:'#EBD59A',slots:[{days:[1],start:'14:00',end:'15:50',room:'지천관 B149'}]}
 ].map(x=>({credit:0,cat:'기타',term:'2026-2학기',u:1,...x}));
 function seedSubj(){let ch=false;SEED.forEach(x=>{if(!S.subj.some(y=>y.id===x.id)&&!(S.logDel||[]).includes(x.id)){S.subj.push({...x,slots:x.slots.map(l=>({...l,days:[...l.days]}))});ch=true}});if(ch)save()}
-seedSubj();restoreCache(true);render();initG();
+seedSubj();seedExam();restoreCache(true);render();initG();
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
 </script>
 </body>
