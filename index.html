@@ -124,7 +124,7 @@ const TODAY=fmt(new Date()),DAYS=['일','월','화','수','목','금','토'],SRV
 const COLORS=['#FBD45C','#F7B9C8','#FFFBD0','#D5E6A8','#BFDDF5','#D9CCF2','#C6EBD9','#FFD6B8'];
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
-let S={tasks:[],logs:[],sess:[],hl:{},timer:null,off:{},wr:'',push:false,todos:[],ex:[],cat:{},pay:{},logDel:[],drive:null,subj:[],items:[],notes:[],sb:[],ck:[],mt:[],rev:0};
+let S={tasks:[],logs:[],sess:[],hl:{},timer:null,off:{},wr:'',push:false,todos:[],ex:[],cat:{},pay:{},logDel:[],drive:null,subj:[],items:[],notes:[],sb:[],ck:[],mt:[],terms:{},rev:0};
 try{const r=localStorage.getItem('planner-v2')||localStorage.getItem('planner-v1');if(r)Object.assign(S,JSON.parse(r))}catch(e){}
 function save(){try{localStorage.setItem('planner-v2',JSON.stringify(S))}catch(e){}}
 let tab='cal',sel=TODAY,cm=TODAY.slice(0,7),mcp=null,cals=[],gev=[],gstat={s:'load',m:''},pick=COLORS[0],tick=null;
@@ -655,6 +655,7 @@ function schView(){
   if(sub==='ex')return h+prepHTML();
   const ts=terms(),T=curTerm(),L=S.subj.filter(x=>x.term===T);
   h+=`<div class="row" style="margin-bottom:8px">${ts.length?`<select onchange="F.term=this.value;render()">${ts.map(t=>`<option ${t===T?'selected':''}>${esc(t)}</option>`).join('')}</select>`:''}<span class="sp mut">${L.length?`${L.length}과목 · ${L.reduce((a,x)=>a+x.credit,0)}학점`:''}</span><button class="pri" onclick="openSubj()">＋ 과목 추가</button></div>`;
+  h+=periodRow(T);
   if(!L.length)return h+'<div class="card mut">아직 과목이 없어요. “＋ 과목 추가”로 이번 학기 수업을 넣어 보세요. 요일과 시간을 넣으면 시간표가 자동으로 그려져요.</div>';
   if(sub==='tt')return h+ttHTML(L);
   return h+SCATS.map(c=>{const l=L.filter(x=>x.cat===c);return l.length?`<div class="card"><b>${c}</b>${l.map(x=>`<div class="item" style="background:${x.color||COLORS[4]};margin-top:8px"><span class="t sp"><b>${esc(x.name)}</b> <span class="tag">${x.credit}학점</span><span class="mut" style="display:block;font-size:11px">${slotsOf(x).map(l=>(l.days.map(d=>DN.find(y=>y[1]===d)[0]).join('·'))+' '+(l.start?l.start+'~'+l.end:'')+' '+esc(l.room||'')).join(' / ')}</span></span><button class="ghost" onclick="openSubj('${x.id}')">✎</button></div>`).join('')}</div>`:''}).join('');
@@ -703,12 +704,21 @@ function notesHTML(){
     return `<div class="item ${n.review?'done':''}" style="background:${(sj&&sj.color)||COLORS[4]};margin-top:8px"><input type="checkbox" ${n.review?'checked':''} onchange="togRev('${n.id}')" title="복습 완료"><span class="t sp"><b>${esc(n.title)}</b> <span class="tag">${esc(sj?sj.name:'과목 없음')}</span>${u?` <a href="${esc(u)}" target="_blank" rel="noopener" style="color:inherit;font-size:12px">열기 ↗</a>`:''}<span class="mut" style="display:block;font-size:11px">${n.date.slice(5)}${n.memo?' · '+esc(n.memo):''}</span></span><button class="ghost" onclick="openNote('${n.id}')">✎</button></div>`}).join('')}</div>`).join(''):'<div class="card mut">아직 노트가 없어요. “＋ 노트 추가”로 과목과 주차를 정하고, 복습하면 체크하세요.</div>';
   return h;
 }
+/* 시간표 적용 기간 */
+const defRange=t=>t==='2026-2학기'?{start:'2026-09-01',end:'2026-12-06'}:{};
+const termRange=t=>({...defRange(t),...((S.terms||{})[t]||{})});
+const inTerm=(t,d)=>{const r=termRange(t);return (!r.start||d>=r.start)&&(!r.end||d<=r.end)};
+function setTermRange(k,v){const T=curTerm();S.terms=S.terms||{};S.terms[T]={...termRange(T),[k]:v};save();render()}
+function periodRow(T){
+  if(!T)return '';const r=termRange(T);
+  return `<div class="row" style="margin-bottom:4px"><span class="mut" style="font-size:13px">시간표 적용 기간</span><input type="date" value="${r.start||''}" onchange="setTermRange('start',this.value)"><span>~</span><input type="date" value="${r.end||''}" onchange="setTermRange('end',this.value)"></div><div class="mut" style="font-size:12px;margin-bottom:8px">이 기간 밖에는 일정 탭의 Today에 수업이 나오지 않아요.${inTerm(T,TODAY)?'':' <b>(지금은 적용 기간이 아니에요)</b>'}</div>`;
+}
 /* Today / Weekly / 다가오는 시험 */
 function todayHTML(){
   const T=terms()[0]||'',dow=parse(TODAY).getDay();
   const open=S.items.filter(i=>i.status!=='완료').sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')));
-  const over=open.filter(i=>i.date<TODAY),tod=open.filter(i=>i.date===TODAY);
-  const cls=S.subj.filter(x=>x.term===T).flatMap(x=>slotsOf(x).filter(l=>l.days.includes(dow)&&l.start).map(l=>({x,l}))).sort((a,b)=>a.l.start.localeCompare(b.l.start));
+  const over=open.filter(i=>i.date<TODAY&&!['시험','일정'].includes(i.type)),tod=open.filter(i=>i.date===TODAY);
+  const cls=!inTerm(T,TODAY)?[]:S.subj.filter(x=>x.term===T).flatMap(x=>slotsOf(x).filter(l=>l.days.includes(dow)&&l.start).map(l=>({x,l}))).sort((a,b)=>a.l.start.localeCompare(b.l.start));
   const evs=gev.filter(e=>{const i=evInfo(e);return i.ed>=TODAY&&i.sd<=TODAY});
   const rows=cls.map(({x,l})=>`<div class="item" style="background:${x.color||COLORS[4]}"><span class="t sp">🎓 <b>${l.start}~${l.end}</b> ${esc(x.name)}${l.room?` <span class="mut">${esc(l.room)}</span>`:''}</span></div>`).join('')
    +over.map(itemRow).join('')+tod.map(itemRow).join('')+sbOf(TODAY).map(sbRow).join('')
@@ -717,7 +727,7 @@ function todayHTML(){
 }
 function weeklyHTML(){
   const end=add(TODAY,6);
-  const its=S.items.filter(i=>i.status!=='완료'&&i.date<=end).map(i=>({k:'i',id:i.id,title:i.title,date:i.date,time:i.time||'',type:i.type,subj:subjName(i.subj)}));
+  const its=S.items.filter(i=>i.status!=='완료'&&i.date<=end&&!(i.date<TODAY&&['시험','일정'].includes(i.type))).map(i=>({k:'i',id:i.id,title:i.title,date:i.date,time:i.time||'',type:i.type,subj:subjName(i.subj)}));
   const evs=gev.filter(e=>{const x=evInfo(e);return x.ed>=TODAY&&x.sd<=end}).map(e=>{const x=evInfo(e);return{k:'e',title:e.summary||'(제목 없음)',date:x.sd<TODAY?TODAY:x.sd,time:x.st,type:'일정',subj:''}});
   const rows=[...its,...evs].sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
   const body=rows.map(r=>{const n=dday(r.date);return `<div class="wrow"><span class="wt">${r.k==='i'?`<input type="checkbox" onchange="togItem('${r.id}')"><span style="cursor:pointer;min-width:0" onclick="openItem('${r.id}')">${esc(r.title)}</span>`:`<span>${esc(r.title)}</span>`}<span class="mut" style="font-size:11px;flex:none">${r.date.slice(5)}</span></span><span><span class="tag" style="${n<0?'background:var(--bad);color:#fff':'background:var(--bd)'}">${ddTxt(n)}</span></span><span><span class="tag" style="background:${ITC[r.type]||'#eee'}">${r.type}</span></span><span class="wsub mut">${esc(r.subj)}</span></div>`}).join('');
