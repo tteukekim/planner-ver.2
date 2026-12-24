@@ -124,7 +124,7 @@ const TODAY=fmt(new Date()),DAYS=['일','월','화','수','목','금','토'],SRV
 const COLORS=['#FBD45C','#F7B9C8','#FFFBD0','#D5E6A8','#BFDDF5','#D9CCF2','#C6EBD9','#FFD6B8'];
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
-let S={tasks:[],logs:[],sess:[],hl:{},timer:null,off:{},wr:'',push:false,todos:[],ex:[],cat:{},pay:{},logDel:[],drive:null,subj:[],items:[],notes:[],sb:[],ck:[],mt:[],terms:{},rev:0};
+let S={tasks:[],logs:[],sess:[],hl:{},timer:null,off:{},wr:'',push:false,todos:[],ex:[],cat:{},pay:{},logDel:[],drive:null,subj:[],items:[],notes:[],sb:[],ck:[],mt:[],terms:{},rk:'C0',rev:0};
 try{const r=localStorage.getItem('planner-v2')||localStorage.getItem('planner-v1');if(r)Object.assign(S,JSON.parse(r))}catch(e){}
 function save(){try{localStorage.setItem('planner-v2',JSON.stringify(S))}catch(e){}}
 let tab='cal',sel=TODAY,cm=TODAY.slice(0,7),mcp=null,cals=[],gev=[],gstat={s:'load',m:''},pick=COLORS[0],tick=null;
@@ -467,7 +467,7 @@ function calView(){
   <div style="margin:10px 0 4px" class="mut">하이라이트 색</div>${swHTML(pick,'setPick')}
   <button class="pri" style="margin-top:10px" onclick="gCreate()">추가</button></div>`;
   if(cals.length)h+=`<div class="card"><b>불러올 캘린더</b><div class="mut" style="margin:4px 0 6px">계정을 여러 개 추가하면 모두 여기에 모여요.</div>${cals.map(c=>`<label class="row"><input type="checkbox" ${S.off[c.k]?'':'checked'} onchange="togCal('${esc(c.k)}')"> ${esc(c.summary)}</label>`).join('')}</div>`;
-  return `<div class="dash"><div class="c-mid">${h}</div><div class="c-right"><div class="illus"></div>${examHTML()}${todoHTML()}</div></div>`;
+  return `<div class="dash"><div class="c-mid">${h}</div><div class="c-right"><div class="illus"></div>${examHTML()}${todoHTML()}${retakeHTML()}</div></div>`;
 }
 function setPick(c){pick=c;render()}
 /* exercise */
@@ -603,7 +603,7 @@ function drawSubj(){
 function saveSubj(){
   const x=SM;if(!x.name.trim()){x.err='과목명을 입력해 주세요.';drawSubj();return}
   if(x.slots.some(l=>l.start&&l.end&&l.end<=l.start)){x.err='종료 시간이 시작보다 늦어야 해요.';drawSubj();return}
-  const o={id:x.id||uid(),name:x.name.trim(),credit:+x.credit||0,cat:x.cat,slots:x.slots.filter(l=>l.days.length).map(l=>({...l,room:l.room.trim()})),term:x.term.trim(),color:x.color,u:Date.now()};
+  const o={id:x.id||uid(),name:x.name.trim(),credit:+x.credit||0,cat:x.cat,slots:x.slots.filter(l=>l.days.length).map(l=>({...l,room:l.room.trim()})),term:x.term.trim(),color:x.color,grade:x.grade||'',retaken:!!x.retaken,u:Date.now()};
   const i=S.subj.findIndex(y=>y.id===o.id);i<0?S.subj.push(o):S.subj[i]=o;
   F.term=o.term;closeEdit();persist();
 }
@@ -649,10 +649,11 @@ function ttHTML(L){
 }
 function schView(){
   const sub=F.sch||'tt';
-  let h=`<div class="row" style="margin-bottom:10px">${[['tt','시간표'],['sb','과목'],['it','시험·과제'],['nt','강의 노트'],['ex','시험 대비']].map(([k,n])=>`<button class="catchip ${sub===k?'on':''}" style="background:var(--card)" onclick="F.sch='${k}';render()">${n}</button>`).join('')}</div>`;
+  let h=`<div class="row" style="margin-bottom:10px">${[['tt','시간표'],['sb','과목'],['it','시험·과제'],['nt','강의 노트'],['ex','시험 대비'],['gr','성적']].map(([k,n])=>`<button class="catchip ${sub===k?'on':''}" style="background:var(--card)" onclick="F.sch='${k}';render()">${n}</button>`).join('')}</div>`;
   if(sub==='it')return h+itemsHTML();
   if(sub==='nt')return h+notesHTML();
   if(sub==='ex')return h+prepHTML();
+  if(sub==='gr')return h+gradesHTML();
   const ts=terms(),T=curTerm(),L=S.subj.filter(x=>x.term===T);
   h+=`<div class="row" style="margin-bottom:8px">${ts.length?`<select onchange="F.term=this.value;render()">${ts.map(t=>`<option ${t===T?'selected':''}>${esc(t)}</option>`).join('')}</select>`:''}<span class="sp mut">${L.length?`${L.length}과목 · ${L.reduce((a,x)=>a+x.credit,0)}학점`:''}</span><button class="pri" onclick="openSubj()">＋ 과목 추가</button></div>`;
   h+=periodRow(T);
@@ -836,6 +837,33 @@ function seedNotes(){
   [['seed-ev-dinner','가족 저녁 외식 (18:30~21:00)','2026-11-29','18:30','이 시간은 공부 불가'],['seed-ev-alba','알바 (07:00~14:00)','2026-12-05','07:00','15:00 이후부터 공부 가능']].forEach(([id,title,date,time,memo])=>{
     if(!S.items.some(x=>x.id===id)&&!gone(id)){S.items.push({id,type:'일정',title,date,time,subj:'',status:'시작 전',memo,u:1});ch=true}});
   if(ch)save();
+}
+/* 성적 · 평점 · 재수강 */
+const GR=['A+','A0','B+','B0','C+','C0','D+','D0','F'],GP={'A+':4.5,'A0':4.0,'B+':3.5,'B0':3.0,'C+':2.5,'C0':2.0,'D+':1.5,'D0':1.0,'F':0};
+const eligible=x=>!!x.grade&&GR.includes(x.grade)&&GR.indexOf(x.grade)>=GR.indexOf(S.rk||'C0');
+function gpaOf(list){let c=0,p=0;list.forEach(x=>{if(x.grade in GP&&x.credit>0){c+=x.credit;p+=GP[x.grade]*x.credit}});return c?(Math.round(p/c*100)/100).toFixed(2):'-'}
+function setGrade(id,v){const x=S.subj.find(y=>y.id===id);if(!x)return;x.grade=v;if(!eligible(x))x.retaken=false;x.u=Date.now();persist()}
+function setCredit(id,v){const x=S.subj.find(y=>y.id===id);if(!x)return;x.credit=+v||0;x.u=Date.now();persist()}
+function togRetake(id){const x=S.subj.find(y=>y.id===id);if(!x)return;x.retaken=!x.retaken;x.u=Date.now();persist()}
+function setRk(v){S.rk=v;save();render()}
+function gradesHTML(){
+  const ts=terms();
+  const earned=S.subj.filter(x=>x.grade&&x.grade!=='F').reduce((a,x)=>a+(x.credit||0),0);
+  let h=`<div class="card"><div class="row"><b>성적 · 평점</b><span class="sp"></span><span class="mut" style="font-size:12px">4.5 만점</span></div>
+  <div class="row" style="margin-top:8px"><div class="sp"><div class="mut" style="font-size:12px">전체 평점</div><b style="font-size:24px">${gpaOf(S.subj)}</b></div><div class="sp"><div class="mut" style="font-size:12px">취득 학점</div><b style="font-size:24px">${earned}</b></div></div>
+  <div class="row" style="margin-top:10px"><span class="mut" style="font-size:13px">재수강 가능 기준</span><select onchange="setRk(this.value)">${['C+','C0','D+','D0','F'].map(g=>`<option value="${g}" ${(S.rk||'C0')===g?'selected':''}>${g} 이하</option>`).join('')}</select></div>
+  <div class="mut" style="font-size:12px;margin-top:4px">이 기준 이하 성적은 일정 탭의 “재수강 대상”에 나와요. 학점이 0이면 평점 계산에서 빠지니 학점도 입력해 주세요.</div></div>`;
+  if(!ts.length)return h+'<div class="card mut">과목이 없어요. “과목” 탭에서 과목을 먼저 추가해 주세요.</div>';
+  return h+ts.map(t=>{
+    const l=S.subj.filter(x=>x.term===t);
+    return `<div class="card"><div class="row"><b>${esc(t)}</b><span class="sp"></span><span class="mut" style="font-size:13px">평점 ${gpaOf(l)}</span></div>${l.map(x=>`<div class="row" style="flex-wrap:nowrap;padding:6px 0;border-bottom:1px solid var(--bd)"><span class="sp" style="min-width:0;font-size:14px">${esc(x.name)}${eligible(x)?' <span class="tag" style="background:var(--bad);color:#fff">재수강 가능</span>':''}</span><input type="number" value="${x.credit||''}" placeholder="학점" onchange="setCredit('${x.id}',this.value)" style="width:62px;padding:6px"><select onchange="setGrade('${x.id}',this.value)" style="padding:6px"><option value="">성적</option>${GR.map(g=>`<option ${x.grade===g?'selected':''}>${g}</option>`).join('')}<option ${x.grade==='P'?'selected':''}>P</option></select></div>`).join('')}</div>`;
+  }).join('');
+}
+function retakeHTML(){
+  const L=S.subj.filter(eligible).sort((a,b)=>GR.indexOf(b.grade)-GR.indexOf(a.grade)||(b.term||'').localeCompare(a.term||''));
+  const open=L.filter(x=>!x.retaken),done=L.filter(x=>x.retaken);
+  const row=x=>`<label class="row" style="flex-wrap:nowrap;padding:6px 0;border-bottom:1px solid var(--bd);${x.retaken?'opacity:.5;text-decoration:line-through':''}"><input type="checkbox" ${x.retaken?'checked':''} onchange="togRetake('${x.id}')"><span class="sp" style="min-width:0;font-size:14px">${esc(x.name)} <span class="mut" style="font-size:11px">${esc(x.term||'')}</span></span><span class="tag" style="background:var(--bad);color:#fff">${x.grade}</span></label>`;
+  return `<div class="card"><div class="row"><b>🔁 재수강 대상</b><span class="mut sp" style="font-size:12px">${(S.rk||'C0')} 이하 · ${done.length}/${L.length} 완료</span></div><div style="margin-top:6px">${[...open,...done].map(row).join('')||'<div class="mut" style="font-size:13px">재수강 대상이 없어요. 성적은 <a href="#" onclick="tab=\'sch\';F.sch=\'gr\';render();return false" style="color:inherit">학교 → 성적</a>에서 입력해요.</div>'}</div>${L.length?'<div class="mut" style="font-size:11px;margin-top:6px">체크 = 재수강 신청·이수 완료</div>':''}</div>`;
 }
 function togCal(id){S.off[id]=!S.off[id];save();syncG()}
 function mv(n){const[y,m]=cm.split('-').map(Number);const d=new Date(y,m-1+n,1);cm=d.getFullYear()+'-'+pad(d.getMonth()+1);sel=cm+'-01';restoreCache();render();syncG()}
